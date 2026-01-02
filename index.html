@@ -1,1 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MTR Real-Time Arrival App</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        select {
+            margin-right: 10px;
+            padding: 5px;
+        }
+        #info {
+            margin-top: 20px;
+        }
+        .direction {
+            margin-top: 15px;
+            border: 1px solid #ccc;
+            padding: 10px;
+            border-radius: 5px;
+        }
+        .direction h3 {
+            margin: 0 0 10px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+        .alert {
+            color: red;
+            font-weight: bold;
+        }
+        .no-trains {
+            font-style: italic;
+        }
+    </style>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+</head>
+<body>
+    <h1>MTR Real-Time Train Arrivals</h1>
+    <label for="lineSelect">Select Line:</label>
+    <select id="lineSelect">
+        <option value="">-- Choose a Line --</option>
+    </select>
+    <label for="stationSelect">Select Station:</label>
+    <select id="stationSelect" disabled>
+        <option value="">-- Choose a Station --</option>
+    </select>
+    <div id="info"></div>
+    <div id="map" style="height: 400px; margin-top: 20px;"></div>
 
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script>
+        // Data from MTR API documentation
+        const lineNames = {
+            'AEL': 'Airport Express',
+            'TCL': 'Tung Chung Line',
+            'TML': 'Tuen Ma Line',
+            'TKL': 'Tseung Kwan O Line',
+            'EAL': 'East Rail Line',
+            'SIL': 'South Island Line',
+            'TWL': 'Tsuen Wan Line',
+            'ISL': 'Island Line',
+            'KTL': 'Kwun Tong Line',
+            'DRL': 'Disneyland Resort Line'
+        };
+
+        const stations = {
+            'AEL': [
+                {code: 'AIR', name: 'Airport'},
+                {code: 'AWE', name: 'AsiaWorld Expo'},
+                {code: 'HOK', name: 'Hong Kong'},
+                {code: 'KOW', name: 'Kowloon'},
+                {code: 'TSY', name: 'Tsing Yi'}
+            ],
+            'TCL': [
+                {code: 'HOK', name: 'Hong Kong'},
+                {code: 'KOW', name: 'Kowloon'},
+                {code: 'OLY', name: 'Olympic'},
+                {code: 'NAC', name: 'Nam Cheong'},
+                {code: 'LAK', name: 'Lai King'},
+                {code: 'TSY', name: 'Tsing Yi'},
+                {code: 'SUN', name: 'Sunny Bay'},
+                {code: 'TUC', name: 'Tung Chung'}
+            ],
+            'TML': [
+                {code: 'MOS', name: 'Ma On Shan'},
+                {code: 'HEO', name: 'Heng On'},
+                {code: 'TSH', name: 'Tai Shui Hang'},
+                {code: 'SHM', name: 'Shek Mun'},
+                {code: 'CIO', name: 'City One'},
+                {code: 'STW', name: 'Sha Tin Wai'},
+                {code: 'CKT', name: 'Che Kung Temple'},
+                {code: 'TAW', name: 'Tai Wai'},
+                {code: 'HIK', name: 'Hin Keng'},
+                {code: 'DIH', name: 'Diamond Hill'},
+                {code: 'KAT', name: 'Kai Tak'},
+                {code: 'SUW', name: 'Sung Wong Toi'},
+                {code: 'TKW', name: 'To Kwa Wan'},
+                {code: 'HOM', name: 'Ho Man Tin'},
+                {code: 'HUH', name: 'Hung Hom'},
+                {code: 'ETS', name: 'East Tsim Sha Tsui'},
+                {code: 'AUS', name: 'Austin'},
+                {code: 'NAC', name: 'Nam Cheong'},
+                {code: 'MEF', name: 'Mei Foo'},
+                {code: 'TWW', name: 'Tsuen Wan West'},
+                {code: 'KSR', name: 'Kam Sheung Road'},
+                {code: 'YUL', name: 'Yuen Long'},
+                {code: 'LOP', name: 'Long Ping'},
+                {code: 'TIS', name: 'Tin Shui Wai'},
+                {code: 'SIH', name: 'Siu Hong'},
+                {code: 'TUM', name: 'Tuen Mun'},
+                {code: 'WKS', name: 'Wu Kai Sha'}
+            ],
+            'TKL': [
+                {code: 'NOP', name: 'North Point'},
+                {code: 'QUB', name: 'Quarry Bay'},
+                {code: 'YAT', name: 'Yau Tong'},
+                {code: 'TIK', name: 'Tiu Keng Leng'},
+                {code: 'TKO', name: 'Tseung Kwan O'},
+                {code: 'LHP', name: 'LOHAS Park'},
+                {code: 'HAH', name: 'Hang Hau'},
+                {code: 'POA', name: 'Po Lam'}
+            ],
+            'EAL': [
+                {code: 'ADM', name: 'Admiralty'},
+                {code: 'EXC', name: 'Exhibition Centre'},
+                {code: 'HUH', name: 'Hung Hom'},
+                {code: 'MKK', name: 'Mong Kok East'},
+                {code: 'KOT', name: 'Kowloon Tong'},
+                {code: 'TAW', name: 'Tai Wai'},
+                {code: 'SHT', name: 'Sha Tin'},
+                {code: 'FOT', name: 'Fo Tan'},
+                {code: 'RAC', name: 'Racecourse'},
+                {code: 'UNI', name: 'University'},
+                {code: 'TAP', name: 'Tai Po Market'},
+                {code: 'TWO', name: 'Tai Wo'},
+                {code: 'FAN', name: 'Fanling'},
+                {code: 'SHS', name: 'Sheung Shui'},
+                {code: 'LOW', name: 'Lo Wu'},
+                {code: 'LMC', name: 'Lok Ma Chau'}
+            ],
+            'SIL': [
+                {code: 'ADM', name: 'Admiralty'},
+                {code: 'OCP', name: 'Ocean Park'},
+                {code: 'WCH', name: 'Wong Chuk Hang'},
+                {code: 'LET', name: 'Lei Tung'},
+                {code: 'SOH', name: 'South Horizons'}
+            ],
+            'TWL': [
+                {code: 'CEN', name: 'Central'},
+                {code: 'ADM', name: 'Admiralty'},
+                {code: 'TST', name: 'Tsim Sha Tsui'},
+                {code: 'JOR', name: 'Jordan'},
+                {code: 'YMT', name: 'Yau Ma Tei'},
+                {code: 'MOK', name: 'Mong Kok'},
+                {code: 'PRE', name: 'Prince Edward'},
+                {code: 'SSP', name: 'Sham Shui Po'},
+                {code: 'CSW', name: 'Cheung Sha Wan'},
+                {code: 'LCK', name: 'Lai Chi Kok'},
+                {code: 'MEF', name: 'Mei Foo'},
+                {code: 'LAK', name: 'Lai King'},
+                {code: 'KWF', name: 'Kwai Fong'},
+                {code: 'KWH', name: 'Kwai Hing'},
+                {code: 'TWH', name: 'Tai Wo Hau'},
+                {code: 'TSW', name: 'Tsuen Wan'}
+            ],
+            'ISL': [
+                {code: 'KET', name: 'Kennedy Town'},
+                {code: 'HKU', name: 'HKU'},
+                {code: 'SYP', name: 'Sai Ying Pun'},
+                {code: 'SHW', name: 'Sheung Wan'},
+                {code: 'CEN', name: 'Central'},
+                {code: 'ADM', name: 'Admiralty'},
+                {code: 'WAC', name: 'Wan Chai'},
+                {code: 'CAB', name: 'Causeway Bay'},
+                {code: 'TIH', name: 'Tin Hau'},
+                {code: 'FOH', name: 'Fortress Hill'},
+                {code: 'NOP', name: 'North Point'},
+                {code: 'QUB', name: 'Quarry Bay'},
+                {code: 'TAK', name: 'Tai Koo'},
+                {code: 'SWH', name: 'Sai Wan Ho'},
+                {code: 'SKW', name: 'Shau Kei Wan'},
+                {code: 'HFC', name: 'Heng Fa Chuen'},
+                {code: 'CHW', name: 'Chai Wan'}
+            ],
+            'KTL': [
+                {code: 'WHA', name: 'Whampoa'},
+                {code: 'HOM', name: 'Ho Man Tin'},
+                {code: 'YMT', name: 'Yau Ma Tei'},
+                {code: 'MOK', name: 'Mong Kok'},
+                {code: 'PRE', name: 'Prince Edward'},
+                {code: 'SKM', name: 'Shek Kip Mei'},
+                {code: 'KOT', name: 'Kowloon Tong'},
+                {code: 'LOF', name: 'Lok Fu'},
+                {code: 'WTS', name: 'Wong Tai Sin'},
+                {code: 'DIH', name: 'Diamond Hill'},
+                {code: 'CHH', name: 'Choi Hung'},
+                {code: 'KOB', name: 'Kowloon Bay'},
+                {code: 'NTK', name: 'Ngau Tau Kok'},
+                {code: 'KWT', name: 'Kwun Tong'},
+                {code: 'LAT', name: 'Lam Tin'},
+                {code: 'YAT', name: 'Yau Tong'},
+                {code: 'TIK', name: 'Tiu Keng Leng'}
+            ],
+            'DRL': [
+                {code: 'SUN', name: 'Sunny Bay'},
+                {code: 'DIS', name: 'Disneyland Resort'}
+            ]
+        };
+
+        const directions = {
+            'AEL': { 'UP': 'Airport or AsiaWorld Expo', 'DOWN': 'Hong Kong' },
+            'TCL': { 'UP': 'Tung Chung', 'DOWN': 'Hong Kong' },
+            'TML': { 'UP': 'Tuen Mun', 'DOWN': 'Wu Kai Sha' },
+            'TKL': { 'UP': 'Po Lam / LOHAS Park', 'DOWN': 'Tiu Keng Leng / North Point' },
+            'EAL': { 'UP': 'Lok Ma Chau / Lo Wu / Sheung Shui / Tai Po Market / Racecourse / Fo Tan / Sha Tin', 'DOWN': 'Admiralty / Hung Hom / Mong Kok East' },
+            'SIL': { 'UP': 'South Horizons', 'DOWN': 'Admiralty' },
+            'TWL': { 'UP': 'Tsuen Wan', 'DOWN': 'Central' },
+            'ISL': { 'UP': 'Chai Wan', 'DOWN': 'Kennedy Town' },
+            'KTL': { 'UP': 'Tiu Keng Leng', 'DOWN': 'Whampoa' },
+            'DRL': { 'UP': 'Sunny Bay', 'DOWN': 'Disneyland Resort' }
+        };
+
+        // Global station code to name map
+        const stationNames = {};
+        Object.keys(stations).forEach(line => {
+            stations[line].forEach(st => {
+                stationNames[st.code] = st.name;
+            });
+        });
+
+        // Station coordinates (name to [lat, lng])
+        const stationCoords = {
+            "Tuen Mun": [22.395123, 113.973793],
+            "Siu Hong": [22.411534, 113.979169],
+            "Tin Shui Wai": [22.449291, 114.006489],
+            "Long Ping": [22.446987, 114.026376],
+            "Yuen Long": [22.445329, 114.035459],
+            "Kam Sheung Road": [22.433778, 114.064377],
+            "Tsuen Wan West": [22.367161, 114.110287],
+            "Mei Foo": [22.336397, 114.138215],
+            "Nam Cheong": [22.32639, 114.153169],
+            "Austin": [22.304604, 114.167133],
+            "East Tsim Sha Tsui": [22.295512, 114.174919],
+            "Hung Hom": [22.303403, 114.181468],
+            "Tsuen Wan": [22.372994, 114.117825],
+            "Tai Wo Hau": [22.370134, 114.124992],
+            "Kwai Hing": [22.362415, 114.131295],
+            "Kwai Fong": [22.355667, 114.12802],
+            "Lai King": [22.347262, 114.126537],
+            "Lai Chi Kok": [22.336854, 114.148534],
+            "Cheung Sha Wan": [22.335025, 114.158482],
+            "Sham Shui Po": [22.330507, 114.164105],
+            "Prince Edward": [22.324046, 114.168863],
+            "Mong Kok": [22.318556, 114.169975],
+            "Yau Ma Tei": [22.312666, 114.171211],
+            "Jordan": [22.304089, 114.171891],
+            "Tsim Sha Tsui": [22.296884, 114.172694],
+            "Admiralty": [22.278243, 114.164723],
+            "Central": [22.280987, 114.15805],
+            "Lok Ma Chau": [22.514111, 114.070997],
+            "Lo Wu": [22.527443, 114.115115],
+            "Sheung Shui": [22.501711, 114.127747],
+            "Fanling": [22.494065, 114.136671],
+            "Tai Wo": [22.450933, 114.160716],
+            "Tai Po Market": [22.444022, 114.170355],
+            "University": [22.414614, 114.208912],
+            "Fo Tan": [22.395842, 114.195909],
+            "Racecourse": [22.398072, 114.201656],
+            "Sha Tin": [22.381628, 114.18627],
+            "Tai Wai": [22.370134, 114.177743],
+            "Kowloon Tong": [22.336397, 114.177514],
+            "Mong Kok East": [22.321187, 114.173312],
+            "Kennedy Town": [22.281845, 114.127711],
+            "HKU": [22.28459, 114.135497],
+            "Sai Ying Pun": [22.285979, 114.142603],
+            "Sheung Wan": [22.286992, 114.150326],
+            "Wan Chai": [22.277728, 114.173374],
+            "Causeway Bay": [22.280301, 114.184496],
+            "Tin Hau": [22.281845, 114.191602],
+            "Fortress Hill": [22.288364, 114.194568],
+            "North Point": [22.290594, 114.201612],
+            "Quarry Bay": [22.287621, 114.209212],
+            "Tai Koo": [22.284533, 114.214958],
+            "Sai Wan Ho": [22.282303, 114.221632],
+            "Shau Kei Wan": [22.2791, 114.227934],
+            "Heng Fa Chuen": [22.276527, 114.239612],
+            "Chai Wan": [22.264347, 114.237017],
+            "Yau Tong": [22.298657, 114.236894],
+            "Tiu Keng Leng": [22.304661, 114.251785],
+            "Tseung Kwan O": [22.308606, 114.260559],
+            "LOHAS Park": [22.293796, 114.269395],
+            "Hang Hau": [22.315468, 114.262783],
+            "Po Lam": [22.319528, 114.257964],
+            "Lam Tin": [22.306719, 114.232445],
+            "Kwun Tong": [22.31158, 114.226328],
+            "Ngau Tau Kok": [22.315411, 114.218542],
+            "Kowloon Bay": [22.323016, 114.213784],
+            "Choi Hung": [22.33674, 114.208594],
+            "Diamond Hill": [22.340514, 114.201612],
+            "Wong Tai Sin": [22.341886, 114.193394],
+            "Lok Fu": [22.338456, 114.187029],
+            "Shek Kip Mei": [22.331251, 114.168987],
+            "Ho Man Tin": [22.309235, 114.184063],
+            "Whampoa": [22.304604, 114.190057],
+            "Ocean Park": [22.247879, 114.174548],
+            "Wong Chuk Hang": [22.247193, 114.167133],
+            "Lei Tung": [22.242046, 114.156382],
+            "South Horizons": [22.24239, 114.149708],
+            "Che Kung Temple": [22.373737, 114.186641],
+            "Sha Tin Wai": [22.376482, 114.195909],
+            "City One": [22.382314, 114.202953],
+            "Shek Mun": [22.38849, 114.208885],
+            "Tai Shui Hang": [22.408732, 114.223423],
+            "Heng On": [22.417408, 114.225595],
+            "Ma On Shan": [22.42525, 114.231897],
+            "Wu Kai Sha": [22.428681, 114.24339],
+            "Hong Kong": [22.285276, 114.157494],
+            "Kowloon": [22.303918, 114.16083],
+            "Olympic": [22.316955, 114.160213],
+            "Tsing Yi": [22.356697, 114.107321],
+            "Sunny Bay": [22.330107, 114.030269],
+            "Tung Chung": [22.289222, 113.942033],
+            "Airport": [22.315754, 113.937399],
+            "AsiaWorld-Expo": [22.321129, 113.941477],
+            "Disneyland Resort": [22.314725, 114.04584]
+        };
+
+        // Populate line select
+        const lineSelect = document.getElementById('lineSelect');
+        const stationSelect = document.getElementById('stationSelect');
+        const infoDiv = document.getElementById('info');
+
+        Object.keys(lineNames).forEach(lineCode => {
+            const option = document.createElement('option');
+            option.value = lineCode;
+            option.textContent = `${lineNames[lineCode]} (${lineCode})`;
+            lineSelect.appendChild(option);
+        });
+
+        // On line change, populate stations
+        lineSelect.addEventListener('change', (e) => {
+            const line = e.target.value;
+            stationSelect.innerHTML = '<option value="">-- Choose a Station --</option>';
+            stationSelect.disabled = !line;
+            if (line) {
+                stations[line].forEach(st => {
+                    const option = document.createElement('option');
+                    option.value = st.code;
+                    option.textContent = `${st.name} (${st.code})`;
+                    stationSelect.appendChild(option);
+                });
+            }
+            infoDiv.innerHTML = '';
+            clearInterval(refreshInterval);
+            if (markerLayer) markerLayer.clearLayers();
+        });
+
+        let refreshInterval = null;
+        let map = null;
+        let markerLayer = null;
+
+        // Initialize map lazily
+        function initMap() {
+            if (!map) {
+                map = L.map('map').setView([22.3, 114.2], 12);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                }).addTo(map);
+                markerLayer = L.layerGroup().addTo(map);
+            }
+        }
+
+        // On station change, fetch data
+        stationSelect.addEventListener('change', (e) => {
+            const sta = e.target.value;
+            const line = lineSelect.value;
+            if (line && sta) {
+                fetchSchedule(line, sta);
+                // Set auto-refresh every 30 seconds
+                clearInterval(refreshInterval);
+                refreshInterval = setInterval(() => fetchSchedule(line, sta), 30000);
+            } else {
+                infoDiv.innerHTML = '';
+            }
+        });
+
+        async function fetchSchedule(line, sta) {
+            try {
+                const url = `https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php?line=${line}&sta=${sta}`;
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                displaySchedule(data, line, sta);
+            } catch (error) {
+                infoDiv.innerHTML = `<p class="alert">Error fetching data: ${error.message}</p>`;
+            }
+        }
+
+        function displaySchedule(data, line, sta) {
+            let html = `<h2>${stationNames[sta]} Station - ${lineNames[line]} (${line})</h2>`;
+            html += `<p>Current Time: ${data.curr_time}</p>`;
+            
+            if (data.status === 0) {
+                html += `<p class="alert">Message: ${data.message}</p>`;
+            } else if (data.isdelay === 'Y') {
+                html += `<p class="alert">Trains are delayed.</p>`;
+            }
+            
+            const scheduleKey = `${line}-${sta}`;
+            const schedule = data.data[scheduleKey];
+            
+            if (schedule) {
+                // UP direction
+                if (schedule.UP && schedule.UP.length > 0) {
+                    html += `<div class="direction"><h3>UP Direction: Towards ${directions[line].UP}</h3>`;
+                    html += buildTrainTable(schedule.UP);
+                    html += `</div>`;
+                }
+                
+                // DOWN direction
+                if (schedule.DOWN && schedule.DOWN.length > 0) {
+                    html += `<div class="direction"><h3>DOWN Direction: Towards ${directions[line].DOWN}</h3>`;
+                    html += buildTrainTable(schedule.DOWN);
+                    html += `</div>`;
+                }
+                
+                if ((!schedule.UP || schedule.UP.length === 0) && (!schedule.DOWN || schedule.DOWN.length === 0)) {
+                    html += `<p class="no-trains">No upcoming trains at this time.</p>`;
+                }
+            } else {
+                html += `<p class="no-trains">No schedule data available.</p>`;
+            }
+            
+            infoDiv.innerHTML = html;
+
+            // Show map
+            initMap();
+            markerLayer.clearLayers();
+            const stationName = stationNames[sta];
+            const coords = stationCoords[stationName];
+            if (coords) {
+                map.flyTo(coords, 15);
+                L.marker(coords).addTo(markerLayer).bindPopup(`${stationName} Station`).openPopup();
+            } else {
+                console.log(`No coordinates found for ${stationName}`);
+            }
+        }
+
+        function buildTrainTable(trains) {
+            let table = `<table><thead><tr><th>Seq</th><th>Destination</th><th>Platform</th><th>Arrival Time</th><th>Minutes Until</th></tr></thead><tbody>`;
+            trains.forEach(train => {
+                const destName = stationNames[train.dest] || train.dest;
+                const arrivalTime = train.time || '-';
+                const ttnt = train.ttnt || '-';
+                table += `<tr><td>${train.seq}</td><td>${destName}</td><td>${train.plat}</td><td>${arrivalTime}</td><td>${ttnt}</td></tr>`;
+            });
+            table += `</tbody></table>`;
+            return table;
+        }
+    </script>
+</body>
+</html>
